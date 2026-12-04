@@ -11,7 +11,7 @@ module Mailosaur
     end
 
     def now
-      Time.now.to_f * 1000
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
   end
 

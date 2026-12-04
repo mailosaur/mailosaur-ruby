@@ -169,7 +169,7 @@ module Mailosaur
         poll_count += 1
 
         ## Stop if timeout will be exceeded
-        if now - start_time + delay > timeout
+        if ((now - start_time) * 1000) + delay > timeout
           return Mailosaur::Models::MessageListResult.new(model) unless error_on_timeout
 
           msg = format('No matching messages found in time. By default, only messages received in the last hour are checked (use receivedAfter to override this). The search criteria used for this query was [%s] which timed out after %sms',

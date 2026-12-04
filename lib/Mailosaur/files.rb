@@ -70,7 +70,7 @@ module Mailosaur
         poll_count += 1
 
         ## Stop if timeout will be exceeded
-        if now - start_time + delay > timeout
+        if ((now - start_time) * 1000) + delay > timeout
           msg = format('An email preview was not generated in time. The email client may not be available, or the preview ID [%s] may be incorrect.', id)
           raise Mailosaur::MailosaurError.new(msg, 'preview_timeout')
         end

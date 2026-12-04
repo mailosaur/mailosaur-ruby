@@ -3,6 +3,7 @@ require 'test/unit'
 
 module Mailosaur
   class PollingTest < Test::Unit::TestCase
+    MAX_REQUESTS = 20
     EMPTY = [200, { 'items' => [] }.to_json].freeze
     MATCH = [200, { 'items' => [{ 'id' => 'message1', 'received' => '2026-01-01T00:00:00Z' }] }.to_json].freeze
     IMAGE = "\x89PNG\r\n\x1A\n".b.freeze
@@ -17,20 +18,21 @@ module Mailosaur
     def fake_connection(method, path, header, script)
       stubs = Faraday::Adapter::Test::Stubs.new
       stubs.public_send(method, path) do
-        status, body = script[[@requests, script.length - 1].min]
         @requests += 1
-        [status, header ? { 'x-ms-delay' => header } : {}, body]
+        flunk("The fake API received more than #{MAX_REQUESTS} requests, so polling did not stop") if @requests > MAX_REQUESTS
+        status, body, own_header = script[[@requests - 1, script.length - 1].min]
+        delay = own_header || header
+        [status, delay ? { 'x-ms-delay' => delay } : {}, body]
       end
       Faraday.new('https://mailosaur.com/') { |f| f.adapter :test, stubs }
     end
 
     def with_fake_time(operations)
       waits = @waits
-      clock = 0
+      clock = 0.0
       operations.define_singleton_method(:sleep) do |seconds|
-        ms = (seconds * 1000).round
-        waits << ms
-        clock += ms
+        waits << (seconds * 1000).round
+        clock += seconds
       end
       operations.define_singleton_method(:now) { clock }
       operations
@@ -102,9 +104,9 @@ module Mailosaur
     end
 
     test 'search treats a delay that is not a number as 1000 ms' do
-      result = search('abc,,1500', [EMPTY, EMPTY, EMPTY, MATCH])
-      assert_equal([1000, 1000, 1500], @waits)
-      assert_equal(4, @requests)
+      result = search('abc,,+500,-500,1500', [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, MATCH])
+      assert_equal([1000, 1000, 1000, 1000, 1500], @waits)
+      assert_equal(6, @requests)
       assert_equal(['message1'], result.items.map(&:id))
     end
 
@@ -113,6 +115,20 @@ module Mailosaur
       assert_equal([1000, 2000, 3000], @waits)
       assert_equal(4, @requests)
       assert_equal([], result.items)
+    end
+
+    test 'search measures elapsed time in milliseconds' do
+      result = search('700,1500', [EMPTY], timeout: 2000, error_on_timeout: false)
+      assert_equal([700], @waits)
+      assert_equal(2, @requests)
+      assert_equal([], result.items)
+    end
+
+    test 'search reads the delay from the latest response' do
+      result = search(nil, [EMPTY + ['500'], EMPTY + ['1500'], MATCH])
+      assert_equal([500, 1500], @waits)
+      assert_equal(3, @requests)
+      assert_equal(['message1'], result.items.map(&:id))
     end
 
     test 'preview waits 1000 ms when there is no delay header' do
@@ -144,9 +160,9 @@ module Mailosaur
     end
 
     test 'preview treats a delay that is not a number as 1000 ms' do
-      result = get_preview('abc,,1500', [PENDING, PENDING, PENDING, READY])
-      assert_equal([1000, 1000, 1500], @waits)
-      assert_equal(4, @requests)
+      result = get_preview('abc,,+500,-500,1500', [PENDING, PENDING, PENDING, PENDING, PENDING, READY])
+      assert_equal([1000, 1000, 1000, 1000, 1500], @waits)
+      assert_equal(6, @requests)
       assert_equal(IMAGE, result)
     end
 
@@ -155,6 +171,20 @@ module Mailosaur
       assert_equal([60_000, 60_000], @waits)
       assert_equal(3, @requests)
       assert_equal('preview_timeout', type)
+    end
+
+    test 'preview measures elapsed time in milliseconds' do
+      type = error_type { get_preview('60700,59500', [PENDING]) }
+      assert_equal([60_700], @waits)
+      assert_equal(2, @requests)
+      assert_equal('preview_timeout', type)
+    end
+
+    test 'preview reads the delay from the latest response' do
+      result = get_preview(nil, [PENDING + ['500'], PENDING + ['1500'], READY])
+      assert_equal([500, 1500], @waits)
+      assert_equal(3, @requests)
+      assert_equal(IMAGE, result)
     end
   end
 end

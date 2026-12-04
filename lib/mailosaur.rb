@@ -17,6 +17,7 @@ module Mailosaur
   autoload :Devices,                                            'Mailosaur/devices.rb'
   autoload :Previews,                                           'Mailosaur/previews.rb'
   autoload :MailosaurError,                                     'Mailosaur/mailosaur_error.rb'
+  autoload :Polling,                                            'Mailosaur/polling.rb'
 
   module Models
     autoload :MessageHeader,                                      'Mailosaur/models/message_header.rb'

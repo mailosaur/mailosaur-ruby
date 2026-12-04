@@ -4,6 +4,8 @@ module Mailosaur
   # Operations for finding, retrieving, creating, forwarding, replying to, and deleting the
   # email and SMS messages received by your Mailosaur inboxes (servers). Accessed via +client.messages+.
   class Messages
+    include Polling
+
     #
     # Creates and initializes a new instance of the Messages class.
     # @param conn [Faraday::Connection] The client connection.
@@ -153,7 +155,7 @@ module Mailosaur
       url += dir ? "&dir=#{dir}" : ''
 
       poll_count = 0
-      start_time = Time.now.to_f
+      start_time = now
 
       loop do
         response = conn.post url, criteria.to_json
@@ -163,15 +165,11 @@ module Mailosaur
         model = JSON.parse(response.body)
         return Mailosaur::Models::MessageListResult.new(model) if timeout.to_i.zero? || !model['items'].empty?
 
-        delay_pattern = (response.headers['x-ms-delay'] || '1000').split(',').map(&:to_i)
-
-        delay = poll_count >= delay_pattern.length ? delay_pattern[delay_pattern.length - 1] : delay_pattern[poll_count]
-        delay = [delay, 1000].max
-
+        delay = poll_delay(response.headers['x-ms-delay'], poll_count)
         poll_count += 1
 
         ## Stop if timeout will be exceeded
-        if ((1000 * (Time.now.to_f - start_time).to_i) + delay) > timeout
+        if now - start_time + delay > timeout
           return Mailosaur::Models::MessageListResult.new(model) unless error_on_timeout
 
           msg = format('No matching messages found in time. By default, only messages received in the last hour are checked (use receivedAfter to override this). The search criteria used for this query was [%s] which timed out after %sms',

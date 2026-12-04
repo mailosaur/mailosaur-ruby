@@ -166,6 +166,7 @@ module Mailosaur
         delay_pattern = (response.headers['x-ms-delay'] || '1000').split(',').map(&:to_i)
 
         delay = poll_count >= delay_pattern.length ? delay_pattern[delay_pattern.length - 1] : delay_pattern[poll_count]
+        delay = [delay, 1000].max
 
         poll_count += 1
 
@@ -178,7 +179,7 @@ module Mailosaur
           raise Mailosaur::MailosaurError.new(msg, 'search_timeout')
         end
 
-        sleep(delay / 1000)
+        sleep(delay / 1000.0)
       end
     end
 

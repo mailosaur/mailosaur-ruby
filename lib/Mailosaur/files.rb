@@ -2,6 +2,8 @@ module Mailosaur
   # Operations for downloading the raw content associated with a message — file attachments,
   # the full EML source of an email, and rendered email previews. Accessed via +client.files+.
   class Files
+    include Polling
+
     #
     # Creates and initializes a new instance of the Files class.
     # @param conn [Faraday::Connection] The client connection.
@@ -55,7 +57,7 @@ module Mailosaur
     def get_preview(id)
       timeout = 120_000
       poll_count = 0
-      start_time = Time.now.to_f
+      start_time = now
 
       loop do
         response = conn.get "api/files/screenshots/#{id}"
@@ -64,14 +66,11 @@ module Mailosaur
 
         @handle_http_error.call(response) unless response.status == 202
 
-        delay_pattern = (response.headers['x-ms-delay'] || '1000').split(',').map(&:to_i)
-
-        delay = poll_count >= delay_pattern.length ? delay_pattern[delay_pattern.length - 1] : delay_pattern[poll_count]
-
+        delay = poll_delay(response.headers['x-ms-delay'], poll_count)
         poll_count += 1
 
         ## Stop if timeout will be exceeded
-        if ((1000 * (Time.now.to_f - start_time).to_i) + delay) > timeout
+        if ((now - start_time) * 1000) + delay > timeout
           msg = format('An email preview was not generated in time. The email client may not be available, or the preview ID [%s] may be incorrect.', id)
           raise Mailosaur::MailosaurError.new(msg, 'preview_timeout')
         end

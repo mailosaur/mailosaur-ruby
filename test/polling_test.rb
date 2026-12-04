@@ -42,10 +42,10 @@ module Mailosaur
       ->(response) { raise "Unexpected HTTP status #{response.status}" }
     end
 
-    def search(header, script, timeout: 60_000, error_on_timeout: true)
+    def search(header, script, timeout: 60_000, **options)
       conn = fake_connection(:post, '/api/messages/search', header, script)
       messages = with_fake_time(Messages.new(conn, handle_http_error))
-      messages.search('abcd1234', Models::SearchCriteria.new, timeout: timeout, error_on_timeout: error_on_timeout)
+      messages.search('abcd1234', Models::SearchCriteria.new, timeout: timeout, **options)
     end
 
     def get_preview(header, script)

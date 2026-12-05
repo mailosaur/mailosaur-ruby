@@ -11,6 +11,9 @@ jobs:
   publish:
     runs-on: ${{ vars.LINUX }}
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
     - name: Checkout source code
@@ -29,16 +32,12 @@ jobs:
       run: |
         version=`git describe --abbrev=0 --tags` &&	
         sed -i s/\[0-9]\.\[0-9]\.\[0-9]/$version/ lib/Mailosaur/version.rb
+    - name: Configure RubyGems credentials
+      uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
     - name: Publish to RubyGems
       run: |
-        mkdir -p $HOME/.gem
-        touch $HOME/.gem/credentials
-        chmod 0600 $HOME/.gem/credentials
-        printf -- "---\n:rubygems_api_key: ${GEM_HOST_API_KEY}\n" > $HOME/.gem/credentials
         gem build *.gemspec
         gem push *.gem
-      env:
-        GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
     - name: Send notifications
       if: ${{ always() }}
       uses: ./.github/actions/notify

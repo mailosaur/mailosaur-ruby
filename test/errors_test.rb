@@ -20,7 +20,7 @@ module Mailosaur
     should 'Not Found' do
       client = MailosaurClient.new(base_url: @base_url)
       ex = assert_raise(Mailosaur::MailosaurError) do
-        client.servers.get('not_found')
+        client.servers.get('notfound')
         pass
       end
       assert_equal('Not found, check input parameters.', ex.message)
